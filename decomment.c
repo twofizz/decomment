@@ -23,133 +23,106 @@
  * Usage:
  *   decomment < input.c > output.c
  */
-
 #include <stdio.h>
 
- int main(void)
+int main(void)
 {
     int c;
+
 reading:
     c = fgetc(stdin);
-
     switch(c) {
-    case EOF:
-        goto done;
-    case '"': /* double-quote literal */
-        putchar(c);
-        goto literal_dq; 
-    case '\'': /* single-quote literal */
-        putchar(c);
-        goto literal_sq;
-    case '/': /*
-     * Might be start of a comment.
-     */
-        goto slash;
-    default:
-        putchar(c);
-        goto reading;
+        case EOF:   goto done;
+        case '\\':  goto backslash_trap;
+        case '"':   putchar(c); goto literal_dq;
+        case '\'':  putchar(c); goto literal_sq;
+        case '/':   goto slash;
+        default:    putchar(c); goto reading;
+    }
+
+backslash_trap:
+    c = fgetc(stdin);
+    switch(c) {
+        case EOF:   putchar('\\'); goto done;
+        case '\n':  goto reading;
+        default:    putchar('\\'); putchar(c); goto reading;
     }
 
 literal_dq:
-    /*
-     * inside a string literal
-     */
     c = fgetc(stdin);
-    putchar(c);
-
     switch(c) {
-    case EOF:
-        goto done;
-    case '\\':  /* char *s = "string with escaped quote: \""; */
-        c = fgetc(stdin);
-        putchar(c);
-        goto literal_dq;
-    case '"':
-        goto reading;
-    default:
-        goto literal_dq;
+        case EOF:   goto done;
+        case '\\':  putchar(c); goto dq_esc;
+        case '"':   putchar(c); goto reading;
+        default:    putchar(c); goto literal_dq;
+    }
+
+dq_esc:
+    c = fgetc(stdin);
+    switch(c) {
+        case EOF:   goto done;
+        default:    putchar(c); goto literal_dq;
     }
 
 literal_sq:
-    /*
-     * inside a char literal
-     */
     c = fgetc(stdin);
-    putchar(c);
-
     switch(c) {
-    case EOF:
-        goto done;
-    case '\\': /* char s = '\''; // escaped single quote */
-        c = fgetc(stdin);
-        putchar(c);
-        goto literal_sq;
-    case '\'': /* end of char literal */
-        goto reading;
-    default:
-        goto literal_sq;
+        case EOF:   goto done;
+        case '\\':  putchar(c); goto sq_esc;
+        case '\'':  putchar(c); goto reading;
+        default:    putchar(c); goto literal_sq;
+    }
+
+sq_esc:
+    c = fgetc(stdin);
+    switch(c) {
+        case EOF:   goto done;
+        default:    putchar(c); goto literal_sq;
     }
 
 slash:    
-    /* saw a single '/' 
-     * decide what follows 
-     */
     c = fgetc(stdin);
-
     switch(c) {
-    case EOF:  /* lone '/' at EOF */
-        goto done;  
-    case '/':     // start of // comment
-        goto line_comment;
-    case '*':    // start of /* */ comment
-        goto block_comment;
-    default:
-        putchar('/'); // not a comment, just a '/'
-        putchar(c);  
-        goto reading;
-    }
-line_comment:
-    c = fgetc(stdin);
-
-    switch(c) {
-    case EOF:
-        goto done;
-    case '\n':
-        putchar(c);
-        goto reading;
-    default:
-        goto line_comment;
+        case EOF:   putchar('/'); goto done;
+        case '/':   goto line_cmt;
+        case '*':   goto block_cmt;
+        default:    putchar('/'); putchar(c); goto reading;
     }
 
-block_comment:
-
+line_cmt:
     c = fgetc(stdin);
     switch(c) {
-    case EOF:
-        goto done;
-    case '*':  
-        goto block_end;
-    default:
-        goto block_comment;
+        case EOF:   goto done;
+        case '\n':  putchar(c); goto reading;
+        case '\\':  goto line_cmt_esc;
+        default:    goto line_cmt;
+    }
+
+line_cmt_esc:
+    c = fgetc(stdin);
+    switch(c) {
+        case EOF:  goto done;
+        case '\n': goto line_cmt;
+        default:   goto line_cmt;
+    }
+
+block_cmt:
+    c = fgetc(stdin);
+    switch(c) {
+        case EOF:  goto done;
+        case '*':  goto block_end;
+        default:   goto block_cmt;
     }
 
 block_end:
-    /* check for '/' to end block comment
-    */
     c = fgetc(stdin);
-
     switch(c) {
-    case EOF:
-        goto done;
-    case '/': /* 
-     * actual end of block comment
-     */
-        goto reading;
-    default:
-        goto block_comment; // it was a * inside comment, not the end
+        case EOF:  goto done;
+        case '/':  goto reading;
+        case '*':  goto block_end;
+        default:   goto block_cmt;
     }
 
 done:
-   return 0;
+    return 0;
 }
-
